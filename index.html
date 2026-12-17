@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Temple Stones">
 <meta name="theme-color" content="#0b150c">
 <title>Temple of Stones</title>
-<meta name="claude:search" content="A mobile web stone-matching puzzle game set in a jungle temple. Carved stone balls roll along spiral and serpentine grooves toward a pit; the player aims a stone jaguar idol and throws stones into the chain so three or more of a kind crumble. Marble-shooter style game with procedural bongo music, jungle animal calls and rolling stone sounds.">
+<meta name="claude:search" content="A mobile web stone-matching puzzle game set in a jungle temple. Carved stone balls roll along spiral and serpentine grooves toward a pit; the player aims a stone jaguar idol and throws stones into the chain so three or more of a kind crumble. Marble-shooter style game with procedural bongo music, hollering jungle voices, animal calls and rolling stone sounds.">
 
 <style>
   html,body{margin:0;height:100%;background:#0b150c;overflow:hidden;overscroll-behavior:none;
@@ -408,7 +408,7 @@ const Snd = {
     }
     if (this.musicOn && c.currentTime > this.nextAnimal){
       const t = c.currentTime + .05, r = rand();
-      if (r < .45) this.monkey(t); else if (r < .8) this.bird(t); else this.parrot(t);
+      if (r < .3) this.jungleGuys(t); else if (r < .6) this.monkey(t); else if (r < .85) this.bird(t); else this.parrot(t);
       this.nextAnimal = c.currentTime + 9 + rand() * 15;
     }
   },
@@ -488,6 +488,81 @@ const Snd = {
     }
   },
 
+  /* ---- jungle guys hollering: a small formant voice synth ---- */
+  // vowel formants [freq, gain, Q] for a male voice
+  VOW: {
+    oo: [[330, 1, 5], [820, .5, 9], [2300, .14, 14]],
+    oh: [[520, 1, 6], [920, .55, 9], [2500, .14, 14]],
+    ah: [[760, 1, 6], [1180, .65, 9], [2600, .2, 14]],
+  },
+  // one shouted syllable: "h" breath, then a voiced vowel (optionally gliding to a second vowel)
+  holler(t, out, v0, v1, p, d, vol){
+    const c = this.ctx;
+    const o = c.createOscillator(); o.type = 'sawtooth';
+    o.frequency.setValueAtTime(p * .82, t);
+    o.frequency.linearRampToValueAtTime(p * 1.12, t + d * .28);
+    o.frequency.linearRampToValueAtTime(p * 1.02, t + d * .65);
+    o.frequency.exponentialRampToValueAtTime(p * .68, t + d);
+    const vib = c.createOscillator(), vibG = c.createGain(); vib.frequency.value = 5 + rand() * 1.5;
+    vibG.gain.setValueAtTime(0, t); vibG.gain.linearRampToValueAtTime(p * .035, t + d * .5); vib.connect(vibG); vibG.connect(o.frequency);
+    const jit = this.noise(), jf = this.filt('lowpass', 30), jg = c.createGain(); jg.gain.value = p * .05; jit.connect(jf); jf.connect(jg); jg.connect(o.frequency);
+    const vg = c.createGain();
+    vg.gain.setValueAtTime(.0001, t); vg.gain.linearRampToValueAtTime(vol, t + .05);
+    vg.gain.setValueAtTime(vol, t + d * .7); vg.gain.exponentialRampToValueAtTime(.0001, t + d);
+    o.connect(vg);
+    const h = this.noise(), hg = c.createGain();
+    hg.gain.setValueAtTime(.0001, t - .07); hg.gain.linearRampToValueAtTime(vol * .45, t - .015);
+    hg.gain.linearRampToValueAtTime(vol * .05, t + .06); hg.gain.exponentialRampToValueAtTime(.0001, t + d);
+    h.connect(hg);
+    const lp = this.filt('lowpass', 3600); lp.connect(out);
+    this.VOW[v0].forEach(([f, g, q], i) => {
+      const bp = this.filt('bandpass', f, q), bg = c.createGain(); bg.gain.value = g * 4.5;
+      if (v1 && v1 !== v0){ const f1 = this.VOW[v1][i][0]; bp.frequency.setValueAtTime(f, t + d * .15); bp.frequency.linearRampToValueAtTime(f1, t + d * .5); }
+      vg.connect(bp); hg.connect(bp); bp.connect(bg); bg.connect(lp);
+    });
+    o.start(t); vib.start(t); jit.start(t, rand()); h.start(t - .07, rand());
+    const end = t + d + .1; o.stop(end); vib.stop(end); jit.stop(end); h.stop(end);
+  },
+  // a few men calling out from somewhere in the trees
+  jungleGuys(t){
+    const c = this.ctx, side = rand() < .5 ? -1 : 1;
+    const P = [
+      [['oo', 0, .26], ['ah', 0, .36], ['oo', 0, .62], ['oo', 0, .3]],          // hoo haa hooo hoo
+      [['oo', 0, .24], ['oo', 0, .24], ['ah', 0, .55]],                        // hoo hoo haaa
+      [['oo', 'ah', .7], ['oo', 0, .28], ['oo', 0, .28]],                      // hoo-aaah hoo hoo
+      [['oh', 0, 1.0], ['ah', 0, .4]],                                         // hoooo haa
+    ][rand() * 4 | 0];
+    const guys = 1 + (rand() * 3 | 0);
+    const dist = this.filt('lowpass', 2600); const g = c.createGain(); g.gain.value = .16 + rand() * .08;
+    const pan = c.createStereoPanner ? c.createStereoPanner() : c.createGain(); if (pan.pan) pan.pan.value = side * (.4 + rand() * .5);
+    dist.connect(g); g.connect(pan); pan.connect(this.music);
+    const send = c.createGain(); send.gain.value = 1.1; g.connect(send); send.connect(this.verb);
+    for (let k = 0; k < guys; k++){
+      const base = 150 + rand() * 60; let tt = t + .08 + k * (.03 + rand() * .07);
+      for (const [v0, v1, d] of P){
+        const dd = d * (.9 + rand() * .2);
+        this.holler(tt, dist, v0, v1 || null, base * (.95 + rand() * .1), dd, .5 / guys + .15);
+        tt += dd + .05 + rand() * .05;
+      }
+    }
+  },
+  // the whole crew cheers when a temple is cleared: hoo haa hoo HOOOO HAAAA!
+  cheer(t){
+    const c = this.ctx;
+    const P = [['oo', 0, .26, 1], ['ah', 0, .32, 1.05], ['oo', 0, .26, 1], ['oh', 'oo', .95, 1.2], ['ah', 0, 1.15, 1.32]];
+    for (let k = 0; k < 6; k++){
+      const pan = c.createStereoPanner ? c.createStereoPanner() : c.createGain(); if (pan.pan) pan.pan.value = (k / 5) * 1.6 - .8;
+      const g = c.createGain(); g.gain.value = .55; g.connect(pan); pan.connect(this.sfx);
+      const send = c.createGain(); send.gain.value = .6; g.connect(send); send.connect(this.verb);
+      const base = 135 + rand() * 70; let tt = t + k * (.015 + rand() * .04);
+      for (const [v0, v1, d, up] of P){
+        const dd = d * (.92 + rand() * .16);
+        this.holler(tt, g, v0, v1 || null, base * up * (.97 + rand() * .06), dd, .32);
+        tt += dd + .06 + rand() * .04;
+      }
+    }
+  },
+
   /* ---- game sound effects ---- */
   now(){ return this.ctx ? this.ctx.currentTime : 0; },
   ok(){ return this.ctx && this.ctx.state === 'running'; },
@@ -530,7 +605,7 @@ const Snd = {
     [1, 1.48, 2.02, 2.74, 3.3].forEach((m, i) => { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = f * m * (1 + (rand() - .5) * .004);
       this.env(g, t, .01, vol / (i + 1), 3.5 - i * .5); o.connect(g); g.connect(this.sfx); o.start(t); o.stop(t + 4); });
   },
-  win(){ if (!this.ok()) return; const t = this.now(); [62, 66, 69, 74, 78, 81].forEach((m, i) => this.marimba(t + i * .11, mtof(m), .35, this.sfx)); this.gong(t + .7, 98, .4); },
+  win(){ if (!this.ok()) return; const t = this.now(); [62, 66, 69, 74, 78, 81].forEach((m, i) => this.marimba(t + i * .11, mtof(m), .35, this.sfx)); this.gong(t + .7, 98, .4); this.cheer(t + .45); },
   lose(){ if (!this.ok()) return; const t = this.now(); [74, 70, 67, 63, 62].forEach((m, i) => this.marimba(t + i * .16, mtof(m - 12), .35, this.sfx)); this.gong(t + .3, 55, .55);
     const n = this.noise(this.brown), lp = this.filt('lowpass', 200), g = this.ctx.createGain(); this.env(g, t, .3, .9, 1.6); n.connect(lp); lp.connect(g); g.connect(this.sfx); n.start(t); n.stop(t + 2.2); },
   gulp(){ if (!this.ok()) return; const t = this.now(); this.drum(t, 220, 60, .2, .3, .2, this.sfx); },
