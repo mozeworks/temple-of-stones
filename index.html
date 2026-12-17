@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Temple Stones">
 <meta name="theme-color" content="#0b150c">
 <title>Temple of Stones</title>
-<meta name="claude:search" content="A mobile web stone-matching puzzle game set in a jungle temple. Carved stone balls roll along spiral and serpentine grooves toward a pit; the player aims a stone jaguar idol and throws stones into the chain so three or more of a kind crumble. Marble-shooter style game with procedural bongo music, hollering jungle voices, animal calls and rolling stone sounds.">
+<meta name="claude:search" content="A mobile web stone-matching puzzle game set in a creepy jungle temple decorated with headhunter skulls on pikes, torches and a bubbling cooking pot. Carved stone balls roll along spiral and serpentine grooves toward a pit; the player aims a stone jaguar idol and throws stones into the chain so three or more of a kind crumble. Marble-shooter style game with procedural bongo music, hollering jungle voices, animal calls and rolling stone sounds.">
 
 <style>
   html,body{margin:0;height:100%;background:#0b150c;overflow:hidden;overscroll-behavior:none;
@@ -178,6 +178,220 @@ const LEVELS = [
 ];
 
 /* ---------------- background baking ---------------- */
+/* ---------------- headhunter camp props ----------------
+   Each prop stands on a base point (x, y) and rises upward.
+   w/h = footprint used to keep props off the groove, idol and HUD. */
+const BONE = '#e3d9c0', WOOD = '#5a3d22', WOOD_D = '#3a2614', BLOOD = 'rgba(110,10,6,0.75)';
+function skull(g, x, y, r, rot = 0, stain = false){
+  g.save(); g.translate(x, y); g.rotate(rot);
+  const gr = g.createRadialGradient(-r * .35, -r * .45, r * .1, 0, 0, r * 1.25);
+  gr.addColorStop(0, '#f6efda'); gr.addColorStop(.6, '#cfc3a3'); gr.addColorStop(1, '#7d7258');
+  g.fillStyle = gr;
+  g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill();
+  g.beginPath(); g.roundRect(-r * .55, r * .45, r * 1.1, r * .6, r * .22); g.fill();
+  g.strokeStyle = 'rgba(40,25,10,0.55)'; g.lineWidth = Math.max(.6, r * .08);
+  g.beginPath(); g.arc(0, 0, r, PI * .78, PI * .22, false); g.stroke();
+  g.fillStyle = '#140a05';
+  for (const s of [-1, 1]){ g.beginPath(); g.ellipse(s * r * .38, r * .08, r * .26, r * .3, s * .25, 0, TAU); g.fill(); }
+  g.beginPath(); g.moveTo(0, r * .3); g.lineTo(r * .12, r * .52); g.lineTo(-r * .12, r * .52); g.closePath(); g.fill();
+  g.strokeStyle = 'rgba(20,10,5,0.7)'; g.lineWidth = Math.max(.5, r * .06);
+  g.beginPath(); g.moveTo(-r * .45, r * .78); g.lineTo(r * .45, r * .78);
+  for (let i = -2; i <= 2; i++){ g.moveTo(i * r * .18, r * .6); g.lineTo(i * r * .18, r * .98); } g.stroke();
+  g.beginPath(); g.moveTo(r * .1, -r * .95); g.lineTo(r * .25, -r * .6); g.lineTo(r * .12, -r * .4); g.stroke(); // crack
+  if (stain){ g.fillStyle = BLOOD; g.beginPath(); g.ellipse(-r * .2, -r * .55, r * .35, r * .18, .3, 0, TAU); g.fill();
+    g.fillRect(-r * .3, -r * .5, r * .07, r * .5); }
+  g.restore();
+}
+function bone(g, x1, y1, x2, y2, w){
+  const a = Math.atan2(y2 - y1, x2 - x1), nx = -Math.sin(a) * w * .55, ny = Math.cos(a) * w * .55;
+  g.strokeStyle = BONE; g.lineCap = 'round'; g.lineWidth = w; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+  g.fillStyle = BONE;
+  for (const [x, y] of [[x1, y1], [x2, y2]]) for (const s of [-1, 1]){ g.beginPath(); g.arc(x + nx * s, y + ny * s, w * .75, 0, TAU); g.fill(); }
+  g.strokeStyle = 'rgba(60,40,20,0.35)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+}
+function pole(g, x0, y0, x1, y1, w){
+  g.lineCap = 'round';
+  g.strokeStyle = WOOD_D; g.lineWidth = w + 1.5; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+  g.strokeStyle = WOOD; g.lineWidth = w; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+  g.strokeStyle = 'rgba(255,220,170,0.15)'; g.lineWidth = w * .3; g.beginPath(); g.moveTo(x0 - w * .2, y0); g.lineTo(x1 - w * .2, y1); g.stroke();
+}
+function groundShadow(g, w){ g.fillStyle = 'rgba(0,0,0,0.4)'; g.beginPath(); g.ellipse(3, 2, w * .55, w * .16, 0, 0, TAU); g.fill(); }
+function rag(g, x, y, col, n){
+  g.fillStyle = col;
+  for (let i = 0; i < n; i++){ const ox = (i - (n - 1) / 2) * 4; g.beginPath(); g.moveTo(x + ox - 2, y); g.lineTo(x + ox + 2, y); g.lineTo(x + ox + 1 + (i % 2 ? 2 : -2), y + 12 + (i % 3) * 4); g.closePath(); g.fill(); }
+}
+function feather(g, x, y, ang, len, col){
+  g.save(); g.translate(x, y); g.rotate(ang);
+  g.fillStyle = col; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(len * .5, -len * .18, len, 0); g.quadraticCurveTo(len * .5, len * .18, 0, 0); g.fill();
+  g.strokeStyle = 'rgba(0,0,0,0.4)'; g.lineWidth = .7; g.beginPath(); g.moveTo(0, 0); g.lineTo(len, 0); g.stroke();
+  g.restore();
+}
+
+const PROPS = {
+  pike: { w: 26, h: 76, draw(g){
+    groundShadow(g, 26);
+    pole(g, 0, 0, 2, -58, 4);
+    rag(g, 1, -50, '#6e1d12', 3);
+    skull(g, 2, -64, 11, .12, true);
+    g.fillStyle = BLOOD; g.fillRect(1, -54, 1.5, 14);
+  }},
+  torch: { w: 18, h: 70, flame: [0, -58], draw(g){
+    groundShadow(g, 18);
+    pole(g, 0, 0, 0, -48, 4);
+    g.fillStyle = '#2b1d10'; g.beginPath(); g.roundRect(-5, -56, 10, 11, 3); g.fill();
+    g.strokeStyle = '#6b5130'; g.lineWidth = 1; g.beginPath();
+    for (let i = 0; i < 4; i++){ g.moveTo(-5, -54 + i * 3); g.lineTo(5, -52 + i * 3); } g.stroke();
+    skull(g, 0, -34, 4.5, 0); // a little skull lashed to the torch
+  }},
+  pot: { w: 60, h: 66, fire: [0, -2], steam: [0, -40], draw(g){
+    groundShadow(g, 60);
+    // fire logs
+    pole(g, -22, 0, 18, -6, 5); pole(g, 22, 0, -18, -6, 5);
+    // cauldron
+    const pg = g.createLinearGradient(-26, 0, 26, 0); pg.addColorStop(0, '#0c0c0c'); pg.addColorStop(.35, '#3a3a38'); pg.addColorStop(1, '#0a0a0a');
+    g.fillStyle = pg; g.beginPath(); g.moveTo(-26, -36); g.quadraticCurveTo(-28, -6, 0, -6); g.quadraticCurveTo(28, -6, 26, -36); g.closePath(); g.fill();
+    g.fillStyle = '#151513'; g.beginPath(); g.ellipse(0, -36, 27, 7, 0, 0, TAU); g.fill();
+    // stew
+    g.fillStyle = '#4b4a1c'; g.beginPath(); g.ellipse(0, -36, 23, 5, 0, 0, TAU); g.fill();
+    g.fillStyle = 'rgba(160,170,60,0.35)'; g.beginPath(); g.ellipse(-6, -37, 9, 2, 0, 0, TAU); g.fill();
+    // bones sticking out + a skull bobbing
+    bone(g, -12, -36, -22, -56, 3.5); bone(g, 9, -36, 20, -52, 3); bone(g, 2, -36, -4, -50, 2.6);
+    skull(g, 7, -40, 6.5, -.3);
+    g.strokeStyle = 'rgba(255,255,255,0.12)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(-20, -30); g.quadraticCurveTo(-21, -14, -8, -10); g.stroke();
+  }},
+  spears: { w: 46, h: 74, draw(g){
+    groundShadow(g, 40);
+    for (const s of [-1, 1]){
+      pole(g, s * 16, 0, -s * 12, -62, 3);
+      g.fillStyle = '#4a4a44'; g.beginPath(); // stone tip
+      const tx = -s * 12 + -s * 3, ty = -62 - 4; g.moveTo(tx, ty - 10); g.lineTo(tx + 4, ty + 2); g.lineTo(tx - 4, ty + 2); g.closePath(); g.fill();
+      feather(g, -s * 10, -52, s > 0 ? PI * .65 : PI * .35, 10, '#7a1a10');
+    }
+    // lashing + hanging skull
+    g.strokeStyle = '#2a1a0c'; g.lineWidth = 2; g.beginPath(); g.moveTo(-3, -36); g.lineTo(3, -30); g.moveTo(3, -36); g.lineTo(-3, -30); g.stroke();
+    g.strokeStyle = '#3a2a18'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, -32); g.lineTo(0, -24); g.stroke();
+    skull(g, 0, -17, 7, .1, true);
+  }},
+  skulls: { w: 46, h: 36, draw(g){
+    groundShadow(g, 50);
+    [[-14, -8, .2], [0, -8, -.1], [14, -8, .15], [-7, -20, -.2], [7, -20, .1], [0, -31, 0]].forEach(([x, y, r], i) => skull(g, x, y, 8, r, i === 5));
+    bone(g, -24, -2, -6, -1, 3); bone(g, 22, -1, 6, -3, 2.6);
+  }},
+  axe: { w: 46, h: 48, draw(g){
+    groundShadow(g, 44);
+    // stump
+    g.fillStyle = '#4a3220'; g.beginPath(); g.moveTo(-18, -22); g.lineTo(-20, 0); g.lineTo(20, 0); g.lineTo(18, -22); g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 1; for (const x of [-10, 0, 9]){ g.beginPath(); g.moveTo(x, -20); g.lineTo(x + 1, -1); g.stroke(); }
+    g.fillStyle = '#8a6a44'; g.beginPath(); g.ellipse(0, -22, 18, 6, 0, 0, TAU); g.fill();
+    g.strokeStyle = 'rgba(60,35,15,0.6)'; for (const r of [4, 9, 14]){ g.beginPath(); g.ellipse(0, -22, r, r * .33, 0, 0, TAU); g.stroke(); }
+    g.fillStyle = BLOOD; g.beginPath(); g.ellipse(5, -22, 9, 3, 0, 0, TAU); g.fill(); g.fillRect(12, -22, 2, 12);
+    // stone axe buried in it
+    pole(g, 2, -24, 16, -46, 3.5);
+    g.fillStyle = '#55554e'; g.beginPath(); g.moveTo(-8, -20); g.lineTo(6, -28); g.lineTo(8, -20); g.lineTo(-4, -14); g.closePath(); g.fill();
+    g.strokeStyle = '#2a1a0c'; g.lineWidth = 2; g.beginPath(); g.moveTo(2, -27); g.lineTo(6, -21); g.stroke();
+  }},
+  totem: { w: 30, h: 80, eyes: [[-5, -52], [5, -52]], draw(g){
+    groundShadow(g, 30);
+    pole(g, 0, 0, 0, -40, 6);
+    // carved mask
+    const mg = g.createLinearGradient(-12, 0, 12, 0); mg.addColorStop(0, '#3e2a16'); mg.addColorStop(.5, '#7a5530'); mg.addColorStop(1, '#3a2614');
+    g.fillStyle = mg; g.beginPath(); g.moveTo(-11, -66); g.lineTo(11, -66); g.lineTo(9, -38); g.lineTo(0, -32); g.lineTo(-9, -38); g.closePath(); g.fill();
+    g.strokeStyle = '#1e1208'; g.lineWidth = 1.2; g.stroke();
+    g.fillStyle = '#0d0703'; for (const s of [-1, 1]){ g.beginPath(); g.moveTo(s * 2, -55); g.lineTo(s * 9, -57); g.lineTo(s * 7, -49); g.closePath(); g.fill(); }
+    g.fillStyle = '#0d0703'; g.beginPath(); g.roundRect(-6, -45, 12, 6, 2); g.fill();
+    g.fillStyle = BONE; for (let i = -2; i <= 2; i++){ g.beginPath(); g.moveTo(i * 2.4 - 1, -45); g.lineTo(i * 2.4 + 1, -45); g.lineTo(i * 2.4, -41.5); g.fill(); }
+    g.strokeStyle = '#a3262a'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(-9, -60); g.lineTo(-3, -60); g.moveTo(3, -60); g.lineTo(9, -60); g.stroke();
+    for (let i = -2; i <= 2; i++) feather(g, i * 4, -66, -PI / 2 + i * .28, 14, i % 2 ? '#2d4f8a' : '#8a2a1a');
+  }},
+  bones: { w: 34, h: 14, draw(g){
+    bone(g, -15, -4, 12, -8, 3); bone(g, -10, -10, 14, -2, 2.6); skull(g, 15, -9, 5, .5);
+  }},
+};
+const PROP_WISHLIST = ['torch', 'torch', 'pike', 'pot', 'totem', 'spears', 'pike', 'skulls', 'axe', 'torch', 'bones', 'bones', 'pike', 'skulls'];
+
+// find free spots: off the groove, away from the idol, the pit and the HUD, not on each other
+function placeProps(L, path, rnd, exclude){
+  const samples = [];
+  for (let s = 0; s <= path.len; s += 5){ const q = path.at(s); if (q.x > -30 && q.x < W + 30 && q.y > -30 && q.y < H + 30) samples.push(q); }
+  const end = path.at(path.len), [sx, sy] = L.shooter;
+  const placed = [];
+  const groove = (D + 14) / 2 + 3;
+  function fits(x, y, w, h){
+    const x0 = x - w / 2, x1 = x + w / 2, y0 = y - h, y1 = y + 4;
+    if (x0 < 4 || x1 > W - 4 || y0 < 58 || y1 > H - 4) return false;
+    for (const q of samples) if (q.x > x0 - groove && q.x < x1 + groove && q.y > y0 - groove && q.y < y1 + groove) return false;
+    const near = (px, py, r) => { const cx2 = clamp(px, x0, x1), cy2 = clamp(py, y0, y1); return Math.hypot(px - cx2, py - cy2) < r; };
+    if (near(sx, sy, 56) || near(end.x, end.y, 40)) return false;
+    for (const e of exclude || []) if (x1 > e[0] && x0 < e[2] && y1 > e[1] && y0 < e[3]) return false;
+    for (const p of placed) if (x1 + 6 > p.x0 && x0 - 6 < p.x1 && y1 + 6 > p.y0 && y0 - 6 < p.y1) return false;
+    return { x0, x1, y0, y1 };
+  }
+  for (const type of PROP_WISHLIST){
+    const P = PROPS[type]; let best = null, bestScore = -1;
+    for (const sc of [1, .8]){
+      for (let tries = 0; tries < 220; tries++){
+        const x = 8 + rnd() * (W - 16), y = 60 + rnd() * (H - 64);
+        const box = fits(x, y, P.w * sc, P.h * sc); if (!box) continue;
+        // prefer spots spread away from the props already placed
+        let score = 1e9; for (const p of placed) score = Math.min(score, Math.hypot(p.x - x, p.y - y));
+        if (score > bestScore){ bestScore = score; best = { type, x, y, s: sc, flip: rnd() < .5 ? -1 : 1, seed: rnd() * 100, ...box }; }
+      }
+      if (best) break;
+    }
+    if (best) placed.push(best);
+  }
+  return placed.sort((a, b) => a.y - b.y);
+}
+function drawPropsStatic(g, props){
+  for (const p of props){ g.save(); g.translate(p.x, p.y); g.scale(p.s * p.flip, p.s); PROPS[p.type].draw(g); g.restore(); }
+}
+
+// living parts: torch flames, cooking fire, steam and glowing eyes
+function flameShape(x, y, w, h, sway){
+  cx.beginPath(); cx.moveTo(x + sway, y - h); cx.quadraticCurveTo(x + w, y - h * .35, x, y); cx.quadraticCurveTo(x - w, y - h * .35, x + sway, y - h); cx.fill();
+}
+function drawFlame(x, y, s, t, seed, glowR){
+  const f = Math.sin(t * 11 + seed) * .5 + Math.sin(t * 23.7 + seed * 1.7) * .3 + Math.sin(t * 5.3 + seed) * .2;
+  cx.globalCompositeOperation = 'lighter';
+  const gl = cx.createRadialGradient(x, y, 2, x, y, glowR * s);
+  gl.addColorStop(0, `rgba(255,150,50,${.22 + .06 * f})`); gl.addColorStop(1, 'rgba(255,90,20,0)');
+  cx.fillStyle = gl; cx.beginPath(); cx.arc(x, y, glowR * s, 0, TAU); cx.fill();
+  const h = (16 + f * 3) * s, sw = f * 3 * s;
+  cx.fillStyle = 'rgba(255,80,20,0.85)'; flameShape(x, y + 2 * s, 7 * s, h, sw);
+  cx.fillStyle = 'rgba(255,170,50,0.9)'; flameShape(x, y + 1 * s, 4.8 * s, h * .72, sw * .7);
+  cx.fillStyle = 'rgba(255,240,180,0.9)'; flameShape(x, y, 2.6 * s, h * .42, sw * .4);
+  cx.globalCompositeOperation = 'source-over';
+  // a spark drifting up now and then
+  const ph = (t * .9 + seed) % 1;
+  cx.fillStyle = `rgba(255,190,90,${(1 - ph) * .8})`; cx.beginPath(); cx.arc(x + Math.sin(ph * 9 + seed) * 5 * s, y - h - ph * 26 * s, 1.1 * s, 0, TAU); cx.fill();
+}
+function drawPropsFx(props, t){
+  if (!props) return;
+  for (const p of props){
+    const P = PROPS[p.type], k = p.s, X = v => p.x + v[0] * k * p.flip, Y = v => p.y + v[1] * k;
+    if (P.flame) drawFlame(X(P.flame), Y(P.flame), k, t, p.seed, 70);
+    if (P.fire){ drawFlame(X(P.fire) - 8 * k, Y(P.fire), k * .7, t, p.seed, 55); drawFlame(X(P.fire) + 7 * k, Y(P.fire), k * .6, t * 1.1, p.seed + 3, 0); }
+    if (P.steam){
+      for (let i = 0; i < 4; i++){
+        const ph = (t * .35 + i / 4 + p.seed) % 1;
+        cx.fillStyle = `rgba(190,200,170,${(1 - ph) * ph * .55})`;
+        cx.beginPath(); cx.arc(X(P.steam) + Math.sin(ph * 5 + i * 2) * 7 * k, Y(P.steam) - ph * 46 * k, (4 + ph * 10) * k, 0, TAU); cx.fill();
+      }
+      const b = (t * 1.7 + p.seed) % 1; // a bubble popping in the stew
+      cx.strokeStyle = `rgba(200,210,110,${(1 - b) * .7})`; cx.lineWidth = 1;
+      cx.beginPath(); cx.arc(p.x + (-8 + (p.seed % 10)) * k * p.flip, p.y - 37 * k, (1 + b * 2.5) * k, 0, TAU); cx.stroke();
+    }
+    if (P.eyes){
+      const a = .45 + .4 * Math.sin(t * 2.2 + p.seed);
+      cx.fillStyle = `rgba(255,40,20,${a})`;
+      for (const e of P.eyes){ cx.beginPath(); cx.arc(X(e), Y(e), 1.8 * k, 0, TAU); cx.fill(); }
+      cx.globalCompositeOperation = 'lighter';
+      for (const e of P.eyes){ const gg = cx.createRadialGradient(X(e), Y(e), 0, X(e), Y(e), 7 * k); gg.addColorStop(0, `rgba(255,40,10,${a * .5})`); gg.addColorStop(1, 'rgba(255,0,0,0)'); cx.fillStyle = gg; cx.beginPath(); cx.arc(X(e), Y(e), 7 * k, 0, TAU); cx.fill(); }
+      cx.globalCompositeOperation = 'source-over';
+    }
+  }
+}
+
 let bg = null;
 function leaf(g, x, y, len, ang, col){
   g.save(); g.translate(x, y); g.rotate(ang);
@@ -188,7 +402,7 @@ function leaf(g, x, y, len, ang, col){
   g.beginPath(); g.moveTo(len * .05, 0); g.lineTo(len * .92, 0); g.strokeStyle = 'rgba(200,255,170,0.18)'; g.stroke();
   g.restore();
 }
-function bakeBackground(L, path){
+function bakeBackground(L, path, exclude){
   const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height;
   const g = c.getContext('2d'); g.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
   const rnd = mulberry32(L.name.length * 7919 + 3);
@@ -247,6 +461,10 @@ function bakeBackground(L, path){
     g.beginPath(); g.moveTo(q.x + nx * (R + 3), q.y + ny * (R + 3)); g.lineTo(q.x + nx * (R + 7), q.y + ny * (R + 7));
     g.moveTo(q.x - nx * (R + 3), q.y - ny * (R + 3)); g.lineTo(q.x - nx * (R + 7), q.y - ny * (R + 7)); g.stroke();
   }
+  // the headhunters' camp in the empty corners
+  const props = placeProps(L, path, mulberry32(L.name.length * 131 + 17), exclude);
+  drawPropsStatic(g, props);
+  c.props = props;
   // vines hanging from the canopy
   for (let i = 0; i < 7; i++){
     let x = 10 + rnd() * (W - 20), y = -5; const len = 60 + rnd() * 170;
@@ -902,7 +1120,7 @@ function render(){
   let ox = 0, oy = 0; if (G.shake > 0){ ox = (rand() - .5) * G.shake; oy = (rand() - .5) * G.shake; }
   cx.setTransform(k, 0, 0, k, ox * k, oy * k);
   if (G.state === 'title'){ drawTitle(); return; }
-  if (bg) cx.drawImage(bg, 0, 0, W, H);
+  if (bg){ cx.drawImage(bg, 0, 0, W, H); drawPropsFx(bg.props, G.time); }
   drawPitGlow();
   drawChain();
   drawAimGuide();
@@ -1113,8 +1331,9 @@ function drawOverlays(){
 }
 
 function drawTitle(){
-  if (!G.titleBg){ const L = LEVELS[1]; G.titlePath = L.path(); G.titleBg = bakeBackground(L, G.titlePath); }
+  if (!G.titleBg){ const L = LEVELS[1]; G.titlePath = L.path(); G.titleBg = bakeBackground(L, G.titlePath, [[40, 95, 360, 225], [20, 535, 380, 720]]); }
   cx.drawImage(G.titleBg, 0, 0, W, H);
+  drawPropsFx(G.titleBg.props, G.time);
   cx.fillStyle = 'rgba(5,8,3,0.45)'; cx.fillRect(0, 0, W, H);
   // a chain of stones rolling down the groove toward the pit
   const P = G.titlePath, loop = P.len + 300;
